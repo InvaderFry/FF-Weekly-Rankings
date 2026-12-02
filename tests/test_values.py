@@ -105,6 +105,62 @@ def test_not_found_says_how_to_fix_it():
     assert NOT_POSTED in reason and "--boone-chart" in reason
 
 
+# --- the Week 13 rename: "rest-of-season ... rankings" --------------------------
+# Yahoo renamed the series in Week 13 of 2026: new slugs, new headlines, no
+# "breakdown" phrase, and a hub called "...-rankings-from-justin-boone". The
+# table is unchanged. Fixtures are trimmed from the live pages (markup kept).
+
+class Site13(Site):
+    PAGES = {"/author/justin-boone/": "yahoo_index_boone_week13.html",
+             "rest-of-season-quarterback-rankings": "boone_ros_qb.html",
+             "rest-of-season-running-back-rankings": "boone_ros_rb.html",
+             "rest-of-season-wide-receiver-rankings": "boone_ros_wr.html",
+             "rest-of-season-tight-end-rankings": "boone_ros_te.html"}
+
+
+def test_the_renamed_rest_of_season_charts_are_found_and_read():
+    site = Site13()
+    board = BooneTradeValues(ArticleFetcher(session=site), season=2026).fetch(roster(), 13, "half")
+    assert {k: e.value for k, e in board.entries.items()} == {"g": 115.0, "a": 48.0, "b": 58.0, "j": 106.0}
+    assert board.unavailable == {}
+    assert "rest-of-season" in board.url
+
+
+def test_the_renamed_charts_are_found_from_one_hand_passed_url():
+    """The author page may not list them: any one chart links the other three."""
+    site = Site13(drop={"/author/justin-boone/"})
+    url = ("https://sports.yahoo.com/fantasy/article/fantasy-football-justin-boones-rest-of-season-"
+           "quarterback-rankings-for-week-13-175554736.html")
+    board = BooneTradeValues(ArticleFetcher(session=site), season=2026,
+                             override_urls=[url]).fetch(roster(), 13, "ppr", superflex=True)
+    assert {k: e.value for k, e in board.entries.items()} == {"g": 117.0, "a": 101.0, "b": 61.0, "j": 109.0}
+
+
+def test_a_renamed_chart_for_another_week_is_not_read_as_this_one():
+    board = BooneTradeValues(ArticleFetcher(session=Site13()), season=2026).fetch(roster(), 14, "ppr")
+    assert board.entries == {} and NOT_POSTED in board.unavailable[ALL_POSITIONS]
+
+
+def test_the_renamed_hub_is_followed():
+    """'fantasy-football-week-N-rankings-from-justin-boone' links the charts too."""
+    hub = ('<a href="/fantasy/article/fantasy-football-justin-boones-rest-of-season-'
+           'running-back-rankings-for-week-13-175552967.html">RB</a>')
+    index = ('<a href="/fantasy/article/fantasy-football-week-13-rankings-from-justin-boone-'
+             '175002759.html">hub</a>')
+
+    class HubSite(Site13):
+        def get(self, url, headers=None, timeout=None):
+            self.calls.append(url)
+            if url.endswith("/author/justin-boone/"):
+                return Resp(index)
+            if "rankings-from-justin-boone" in url:
+                return Resp(hub)
+            return super().get(url, headers, timeout)
+
+    board = BooneTradeValues(ArticleFetcher(session=HubSite()), season=2026).fetch(roster(), 13, "ppr")
+    assert set(board.entries) == {"g", "a", "b", "j"}
+
+
 # --- disagreement and verdicts ---------------------------------------------------
 
 @pytest.mark.parametrize("a,b,expected", [

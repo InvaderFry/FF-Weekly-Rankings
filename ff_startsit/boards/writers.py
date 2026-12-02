@@ -453,7 +453,23 @@ class RichardChart(ChartSource):
 
 # --- Justin Boone's trade value charts (Yahoo), Wednesdays -------------------------
 
-_BREAKDOWN = re.compile(r"fantasy football (quarterback|running back|wide receiver|tight end) breakdown", re.I)
+#: The chart's position, named in its headline. Through Week 12 the series was
+#: "2026 Trade Value Charts: Justin Boone's fantasy football quarterback
+#: breakdown for Week N"; from Week 13 it is "Fantasy Football: Justin Boone's
+#: rest-of-season quarterback rankings for Week N" (same table, same columns).
+_CHART_HEADLINE_POS = re.compile(
+    r"(quarterback|running back|wide receiver|tight end) (?:breakdown|rankings)", re.I)
+#: Each name the series has run under: the link fragments that find one, and the
+#: headline phrases that verify it. Every one is tried, so an older week asked
+#: for by hand still resolves under its own name.
+BOONE_CHART_SERIES = (
+    {"link": ("trade-value-charts",), "headline": ("trade value charts",)},
+    {"link": ("rest-of-season", "rankings"), "headline": ("rest-of-season", "rankings")},
+)
+#: His weekly rankings hub, which links the charts: "fantasy-football-week-N-
+#: rankings-justin-boone" through Week 12, "...-rankings-from-justin-boone" after.
+_BOONE_HUB_LINKS = (("fantasy-football-week-", "rankings-justin-boone"),
+                    ("fantasy-football-week-", "rankings-from-justin-boone"))
 #: Boone publishes half- and full-PPR values only; standard leagues get none.
 BOONE_SCORING_COLUMN = {"half": "half", "ppr": "ppr"}
 
@@ -494,7 +510,9 @@ class BooneTradeValues(ChartSource):
     (which the author page does list), and a URL passed by hand
     (``override_urls``, e.g. ``values --boone-chart URL``). Every chart links
     its siblings, so any one of them finds the rest. Each article is verified on
-    its own: byline, week, season, and "trade value charts" in the headline.
+    its own: byline, week, season, and the series' name in the headline. The
+    series was renamed in Week 13 of 2026 ("trade value charts" became
+    "rest-of-season ... rankings"); ``BOONE_CHART_SERIES`` lists every name.
     """
     id, short, kind = "boone_trade_values", "Boone", "ros"
     label = "Justin Boone's trade value charts (Yahoo)"
@@ -512,43 +530,60 @@ class BooneTradeValues(ChartSource):
             return "2qb" if superflex else "1qb"
         return BOONE_SCORING_COLUMN.get(scoring)
 
+    def _chart_links(self, page: str, week: int) -> list[str]:
+        from .articles import week_links
+        found: list[str] = []
+        for series in BOONE_CHART_SERIES:
+            found += week_links(page, self.base_url, week, series["link"])
+        return found
+
     def _candidates(self, week: int) -> list[str]:
         from .articles import week_links
         found = [u.split("#", 1)[0] for u in self.override_urls]
         index = self.fetcher.get(self.index_url)
         if index:
-            found += week_links(index, self.base_url, week, ("trade-value-charts",))
-            # The hub is "fantasy-football-week-N-rankings-justin-boone"; his
-            # per-position ranking articles ("week-N-fantasy-football-qb-
-            # rankings-justin-boone") don't link the charts, so don't fetch them.
-            for hub in week_links(index, self.base_url, week,
-                                  ("fantasy-football-week-", "rankings-justin-boone")):
+            found += self._chart_links(index, week)
+            # The hub links the charts; his per-position ranking articles
+            # ("week-N-fantasy-football-qb-rankings-...-justin-boone") don't,
+            # so don't fetch them.
+            hubs: list[str] = []
+            for must in _BOONE_HUB_LINKS:
+                hubs += week_links(index, self.base_url, week, must)
+            for hub in dict.fromkeys(hubs):
                 body = self.fetcher.get(hub)
                 if body:
-                    found += week_links(body, self.base_url, week, ("trade-value-charts",))
+                    found += self._chart_links(body, week)
         # Siblings of whatever was found (each chart links the other three).
-        for url in list(found):
+        for url in list(dict.fromkeys(found)):
             body = self.fetcher.get(url)
             if body:
-                found += week_links(body, self.base_url, week, ("trade-value-charts",))
+                found += self._chart_links(body, week)
         return list(dict.fromkeys(found))
+
+    def _chart_position(self, body: str, season: int, week: int) -> Optional[str]:
+        """The position of a verified chart for this week, or None."""
+        from .articles import verified_headline
+        for series in BOONE_CHART_SERIES:
+            headline = verified_headline(body, self.author, season, week, series["headline"])
+            if headline is None:
+                continue
+            m = _CHART_HEADLINE_POS.search(headline)
+            if m:
+                return _CHART_POS.get(m.group(1).lower())
+        return None
 
     def article(self, week: int):
         if week in self._weeks:
             return self._weeks[week]
         from ..season import season_year
-        from .articles import NOT_POSTED, verified_headline
+        from .articles import NOT_POSTED
         season = self.season or season_year()
         listed: list[Listed] = []
         first_url = None
         seen_positions: set[str] = set()
         for url in self._candidates(week):
             body = self.fetcher.get(url)
-            if not body or verified_headline(body, self.author, season, week,
-                                             ("trade value charts",)) is None:
-                continue
-            m = _BREAKDOWN.search(body)
-            pos = _CHART_POS.get(m.group(1).lower()) if m else None
+            pos = self._chart_position(body, season, week) if body else None
             if pos is None or pos in seen_positions:
                 continue
             try:

@@ -1401,7 +1401,18 @@ and `on_bundle` hooks rather than copying it. Display only, no `--log`.
   list; his per-position ranking articles don't link the charts, so they are
   not fetched), and from `--boone-chart URL` (a `values.yml` dispatch input).
   Every chart links its three siblings, so one is enough. Each is verified on
-  its own: byline, week, season, "trade value charts".
+  its own: byline, week, season, and the series' name.
+  **Yahoo renamed the series in Week 13 of 2026**: "2026 Trade Value Charts:
+  ... quarterback breakdown for Week N" (`2026-trade-value-charts--...`)
+  became "Fantasy Football: Justin Boone's rest-of-season quarterback rankings
+  for Week N" (`...-rest-of-season-quarterback-rankings-for-week-N-...`), and
+  the hub became `...-week-N-rankings-from-justin-boone`. Same table, same
+  columns, and the author page now lists the charts. Both old slugs and new
+  links then matched nothing, so the column read "not posted yet" on Tuesday
+  and Wednesday alike. `BOONE_CHART_SERIES` and `_BOONE_HUB_LINKS` list every
+  name and every one is tried; the position comes from the verified
+  *headline* (`_CHART_HEADLINE_POS`), not a body phrase. A future rename is a
+  new entry there plus a trimmed live fixture (`boone_ros_*.html`).
 - **Columns.** Boone: QB `1QB`/`2QB`, others `HALF`/`PPR` — **no standard
   values**, so standard leagues show him for QBs only and say why. Richard: QB
   `1QB-4`/`2QB`, others non/0.5/PPR. Superflex picks each chart's 2QB column.
