@@ -102,6 +102,13 @@ no JavaScript, no login, no disguised User-Agent needed.
   page does list) links all four, and each chart links its siblings. Risk: on
   Wednesday evening the hub for the new week may not link the new charts yet, so
   keep a manual override (a CLI flag or a ChatOps link).
+- **Renamed in Week 13 of 2026** to "Justin Boone's rest-of-season <position>
+  rankings for Week N", e.g.
+  `.../fantasy-football-justin-boones-rest-of-season-quarterback-rankings-for-week-13-175554736.html`
+  (published Wed 2026-12-02 17:55 UTC). Same table and columns. The author page
+  now lists all four, and the hub is
+  `fantasy-football-week-N-rankings-from-justin-boone-*.html`. Both names are
+  recognised (`writers.BOONE_CHART_SERIES`).
 
 ### Scales differ, so compare ranks and judge trades per chart
 
